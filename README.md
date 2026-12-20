@@ -11,7 +11,7 @@ This project is a game server only.
 - **上游服务端原项目**：[`pfyy/OpenBachelorS`](https://github.com/pfyy/OpenBachelorS)
 - **客户端启动器**：[`pfyy/OpenBachelorC`](https://github.com/pfyy/OpenBachelorC)
 - **配套桌面控制台**：[`SonSp/ArkTools`](https://github.com/SonSp/ArkTools)（使用本仓库 `dev` 分支自带的本机回环 `/admin/*` 接口）
-- **肉鸽补丁来源**：[`DDD27433/openbachelors-roguelike`](https://github.com/DDD27433/openbachelors-roguelike)
+- **肉鸽补丁来源**：[`DDD27433/openbachelors-roguelike`](https://github.com/DDD27433/openbachelors-roguelike)（⚠️ 当前尚未修复，选人阶段会触发 500 报错，待修复）
 
 ## `dev` 分支主要改动
 
@@ -24,11 +24,12 @@ This project is a game server only.
 
 ## 已知未完善项（Known Limitations）
 
-1. 主界面左上角「限时任务进行中」白块入口无法点击（初始状态即存在）。
-2. 凭证交易所「寻访数据契约」商店未上架商品，且限定卡池抽卡暂未发放数据契约代币。
-3. 组合包商店卡片结构与图片未完全还原分组展示（仅影响展示，不影响购买结算）。
-4. 剿灭作战入口显示前置通关锁定提示，暂无法进入。
-5. 基建数值产算与训练室专精、信用商店、家具商店，以及肉鸽补丁选人阶段的 `500` 报错暂未完善。
+1. **集成战略（肉鸽）尚未修复**：已合入增强补丁，但目前在选人阶段会触发服务端 `500` 报错并断开连接，暂不可游玩（待后续修复）。
+2. 主界面左上角「限时任务进行中」白块入口无法点击（初始状态即存在）。
+3. 凭证交易所「寻访数据契约」商店未上架商品，且限定卡池抽卡暂未发放数据契约代币。
+4. 组合包商店卡片结构与图片未完全还原分组展示（仅影响展示，不影响购买结算）。
+5. 剿灭作战入口显示前置通关锁定提示，暂无法进入。
+6. 基建数值产算与训练室专精、信用商店、家具商店暂未完善。
 
 ## 使用说明
 
