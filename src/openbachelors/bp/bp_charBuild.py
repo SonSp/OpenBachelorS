@@ -111,6 +111,8 @@ async def charBuild_batchSetCharVoiceLan(player_data, request: Request):
             continue
 
         char_num_id = get_char_num_id(char_id)
+        if str(char_num_id) not in player_data["troop"]["chars"]:
+            continue
 
         if target_voice_lan in voice_lan_obj["dict"]:
             voice_lan = target_voice_lan

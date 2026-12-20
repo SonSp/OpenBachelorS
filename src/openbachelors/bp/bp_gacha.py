@@ -22,6 +22,7 @@ from ..util.helper import (
     get_char_str_tag_lst,
 )
 from ..util.faketime import faketime
+from ..progression.gacha_service import consume_gacha_cost, grant_gacha_character
 
 logger = logging.getLogger(__name__)
 
@@ -97,6 +98,12 @@ class NormalGachaBasicManager:
         )
 
     def gacha_normalGacha(self):
+        cur_lic = int(self.player_data["status"]["recruitLicense"])
+        if cur_lic < 1:
+            self.response.update({"result": 1})
+            return
+        self.player_data["status"]["recruitLicense"] = cur_lic - 1
+
         t = int(faketime())
 
         self.player_data["recruit"]["normal"]["slots"][str(self.slot_id)]["state"] = 2
@@ -158,6 +165,14 @@ class NormalGachaBasicManager:
         self.player_data.extra_save.save_obj[f"normal_gacha_{self.slot_id}"] = None
 
     def gacha_boostNormalGacha(self):
+        inv = self.player_data["inventory"]
+        if "7002" in inv and int(inv["7002"]) > 0:
+            rem = int(inv["7002"]) - 1
+            if rem <= 0:
+                del inv["7002"]
+            else:
+                inv["7002"] = rem
+
         t = int(faketime())
 
         self.get_gacha_result()
@@ -198,7 +213,7 @@ class NormalGachaBasicManager:
         char_id = self.get_gacha_result()
         self.clear_gacha_result()
 
-        gacha_char_obj = get_gacha_char_obj(char_id)
+        gacha_char_obj = grant_gacha_character(self.player_data, char_id)
 
         self.reset_slot()
 
@@ -219,7 +234,15 @@ class NormalGachaBasicManager:
         )
 
     def gacha_refreshTags(self):
+        hire_rooms = self.player_data["building"]["rooms"]["HIRE"]
+        if "slot_23" in hire_rooms:
+            cur_cnt = int(hire_rooms["slot_23"]["refreshCount"])
+            if cur_cnt <= 0:
+                self.response.update({"result": 1})
+                return
+            hire_rooms["slot_23"]["refreshCount"] = cur_cnt - 1
         self.refresh_tag_lst()
+        self.response.update({"result": 0})
 
 
 def build_tag_id_char_id_set_dict():
@@ -327,6 +350,10 @@ async def gacha_finishNormalGacha(player_data, request: Request):
     normal_gacha_manager = get_normal_gacha_manager(player_data, request_json, response)
     normal_gacha_manager.gacha_finishNormalGacha()
 
+    from ..progression.mission import on_normal_gacha
+
+    on_normal_gacha(player_data)
+
     return response
 
 
@@ -422,9 +449,24 @@ class AdvancedGachaBasicManager:
         return char_id
 
     def gacha_advancedGacha(self):
+        if not consume_gacha_cost(
+            self.player_data,
+            self.request_json,
+            1,
+            is_classic=self.is_classic,
+            pool_id=self.pool_id,
+        ):
+            self.response.update({"result": 1})
+            return
+
         char_id = self.get_advanced_gacha_result()
 
-        gacha_char_obj = get_gacha_char_obj(char_id)
+        gacha_char_obj = grant_gacha_character(
+            self.player_data,
+            char_id,
+            is_classic=self.is_classic,
+            pool_id=self.pool_id,
+        )
 
         self.response.update(
             {
@@ -434,9 +476,27 @@ class AdvancedGachaBasicManager:
         )
 
     def gacha_tenAdvancedGacha(self):
+        if not consume_gacha_cost(
+            self.player_data,
+            self.request_json,
+            10,
+            is_classic=self.is_classic,
+            pool_id=self.pool_id,
+        ):
+            self.response.update({"result": 1})
+            return
+
         char_id_lst = [self.get_advanced_gacha_result() for i in range(10)]
 
-        gacha_char_obj_lst = [get_gacha_char_obj(char_id) for char_id in char_id_lst]
+        gacha_char_obj_lst = [
+            grant_gacha_character(
+                self.player_data,
+                char_id,
+                is_classic=self.is_classic,
+                pool_id=self.pool_id,
+            )
+            for char_id in char_id_lst
+        ]
 
         self.response.update(
             {
@@ -1200,7 +1260,7 @@ class AdvancedGachaLimitedManager(AdvancedGachaSimpleManager):
 
         char_id = self.limit_info["limited_char_id"]
 
-        gacha_char_obj = get_gacha_char_obj(char_id)
+        gacha_char_obj = grant_gacha_character(self.player_data, char_id)
 
         self.player_data["gacha"]["limit"][self.pool_id]["recruitedFreeChar"] = True
 
@@ -1666,3 +1726,80 @@ async def gacha_getFreeChar(player_data, request: Request):
     advanced_gacha_manager.gacha_getFreeChar()
 
     return response
+
+
+@router.get("/gacha/history/view")
+async def gacha_history_view(uid: str = "", limit: int = 200):
+    import html
+    import json
+    from datetime import datetime, timedelta, timezone
+    from pathlib import Path
+    from fastapi.responses import HTMLResponse
+    from ..const.filepath import CHARACTER_TABLE, MULTI_USER_SAV_DIRPATH
+
+    if not uid:
+        sav_root = Path(MULTI_USER_SAV_DIRPATH)
+        if sav_root.is_dir():
+            for p in sorted(sav_root.iterdir()):
+                if (
+                    p.is_dir()
+                    and not p.name.endswith(".bak")
+                    and not p.name.startswith("_")
+                    and not p.name.startswith("__pytest_")
+                    and (p / "delta.json").is_file()
+                ):
+                    uid = p.name
+                    break
+    if not uid:
+        return HTMLResponse("<h3>Please specify ?uid=&lt;account&gt;</h3>", status_code=400)
+
+    if "/" in uid or "\\" in uid or ".." in uid:
+        return HTMLResponse("<h3>Invalid uid</h3>", status_code=400)
+
+    hist_path = Path(MULTI_USER_SAV_DIRPATH) / uid / "gacha_history.jsonl"
+    records = []
+    if hist_path.is_file():
+        for line in hist_path.read_text(encoding="utf-8").splitlines():
+            if line.strip():
+                records.append(json.loads(line))
+
+    total = len(records)
+    six_cnt = sum(1 for r in records if r.get("rarity") == "TIER_6")
+    records.reverse()
+    shown = records[: max(1, min(limit, 2000))]
+
+    ct = const_json_loader[CHARACTER_TABLE]
+    cn_tz = timezone(timedelta(hours=8))
+    rarity_style = {
+        "TIER_6": ("6★", "#f59e0b"),
+        "TIER_5": ("5★", "#a855f7"),
+        "TIER_4": ("4★", "#3b82f6"),
+        "TIER_3": ("3★", "#6b7280"),
+    }
+
+    rows_html = []
+    for r in shown:
+        cid = str(r.get("charId", ""))
+        cname = str(ct[cid]["name"]) if cid in ct else cid
+        star_txt, color = rarity_style.get(str(r.get("rarity", "")), ("?", "#9ca3af"))
+        ts_str = datetime.fromtimestamp(int(r.get("ts", 0)), tz=cn_tz).strftime("%Y-%m-%d %H:%M:%S")
+        pool_id = html.escape(str(r.get("poolId", "")))
+        new_badge = '<span style="background:#ef4444;color:#fff;padding:1px 6px;border-radius:4px;font-size:12px;">NEW</span>' if r.get("isNew") else ""
+        rows_html.append(
+            f"<tr><td>{ts_str}</td><td>{pool_id}</td>"
+            f"<td><span style='color:{color};font-weight:700'>{star_txt}</span></td>"
+            f"<td>{html.escape(cname)} {new_badge}</td></tr>"
+        )
+
+    rate_str = f"{(six_cnt / total * 100):.2f}%" if total else "0.00%"
+    page_html = f"""<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8"><title>寻访记录 - {html.escape(uid)}</title>
+<style>body{{font-family:system-ui,sans-serif;background:#111827;color:#e5e7eb;margin:24px}}
+table{{border-collapse:collapse;width:100%;max-width:900px;background:#1f2937}}
+th,td{{padding:8px 12px;border-bottom:1px solid #374151;text-align:left}}
+th{{background:#374151}}</style></head>
+<body><h2>寻访记录 (UID: {html.escape(uid)})</h2>
+<p>总抽数: <b>{total}</b> ｜ 6★ 数量: <b>{six_cnt}</b> ({rate_str}) ｜ 显示最近 {len(shown)} 条</p>
+<table><thead><tr><th>时间</th><th>卡池</th><th>星级</th><th>干员</th></tr></thead>
+<tbody>{''.join(rows_html) or '<tr><td colspan="4">暂无记录</td></tr>'}</tbody></table></body></html>"""
+    return HTMLResponse(page_html)

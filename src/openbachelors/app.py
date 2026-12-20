@@ -45,6 +45,14 @@ from .bp import (
     legacy_bp,
     misc_bp,
 )
+from .progression import activity_checkin as progression_activity_checkin
+from .progression import admin_api as progression_admin_api
+from .progression import cert_shop as progression_cert_shop
+from .progression import char_build as progression_char_build
+from .progression import daily as progression_daily
+from .progression import mission as progression_mission
+from .progression import quest as progression_quest
+from .progression import shop_pay as progression_shop_pay
 from .util.db_manager import get_db_conn_or_pool, IS_DB_READY, clear_db_pool
 from .util.helper import get_httpx_client, is_app_frozen
 
@@ -74,6 +82,14 @@ app.include_router(bp_api.router)
 app.include_router(bp_app.router)
 app.include_router(bp_aprilFool.router)
 app.include_router(bp_assetbundle.router)
+app.include_router(progression_activity_checkin.router)
+app.include_router(progression_admin_api.router)
+app.include_router(progression_cert_shop.router)
+app.include_router(progression_char_build.router)
+app.include_router(progression_daily.router)
+app.include_router(progression_mission.router)
+app.include_router(progression_quest.router)
+app.include_router(progression_shop_pay.router)
 app.include_router(bp_building.router)
 app.include_router(bp_businessCard.router)
 app.include_router(bp_campaignV2.router)

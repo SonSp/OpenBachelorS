@@ -69,201 +69,12 @@ logger = logging.getLogger(__name__)
 
 
 def build_player_data_template():
+    from ..progression.template_builder import build_progression_template
+
     tmpl_json_obj = const_json_loader[TMPL_JSON].copy()
-
-    # ----------
-
-    skin_table = const_json_loader[SKIN_TABLE]
-    charword_table = const_json_loader[CHARWORD_TABLE]
-    uniequip_table = const_json_loader[UNIEQUIP_TABLE]
     character_table = const_json_loader[CHARACTER_TABLE]
-    char_patch_table = const_json_loader[CHAR_PATCH_TABLE]
 
-    char_id_skin_id_dict = {}
-
-    for skin_id, skin_obj in skin_table["charSkins"]:
-        if "@" not in skin_id:
-            continue
-
-        tmpl_json_obj["skin"]["characterSkins"][skin_id] = 1
-        tmpl_json_obj["skin"]["skinTs"][skin_id] = 1700000000
-
-        char_id = skin_obj["charId"]
-
-        tmpl_id = skin_obj["tmplId"]
-        if tmpl_id is not None:
-            char_id = tmpl_id
-
-        if char_id not in char_id_skin_id_dict:
-            char_id_skin_id_dict[char_id] = skin_id
-        else:
-            prev_skin_id = char_id_skin_id_dict[char_id]
-            if (
-                skin_table["charSkins"][skin_id]["displaySkin"]["getTime"]
-                >= skin_table["charSkins"][prev_skin_id]["displaySkin"]["getTime"]
-            ):
-                char_id_skin_id_dict[char_id] = skin_id
-
-    char_id_lst = []
-
-    max_char_num_id = 0
-
-    for char_id, char_obj in character_table:
-        if not is_char_id(char_id):
-            continue
-
-        if char_id == "char_512_aprot":
-            continue
-
-        char_id_lst.append(char_id)
-
-        char_num_id = get_char_num_id(char_id)
-
-        max_char_num_id = max(max_char_num_id, char_num_id)
-
-        tmpl_json_obj["dexNav"]["character"][char_id] = {
-            "charInstId": char_num_id,
-            "count": 6,
-            "classicCount": 0,
-        }
-
-        tmpl_json_obj["troop"]["charGroup"][char_id] = {"favorPoint": 25570}
-
-        if char_id in char_id_skin_id_dict:
-            skin_id = char_id_skin_id_dict[char_id]
-        else:
-            skin_id = None
-            if char_id in skin_table["buildinEvolveMap"]:
-                for i in range(2, -1, -1):
-                    i = str(i)
-                    if i in skin_table["buildinEvolveMap"][char_id]:
-                        skin_id = skin_table["buildinEvolveMap"][char_id][i]
-                        break
-
-        if char_id in charword_table["charDefaultTypeDict"]:
-            voice_lan = charword_table["charDefaultTypeDict"][char_id]
-        else:
-            voice_lan = "NONE"
-
-        player_data_char_obj = {
-            "instId": char_num_id,
-            "charId": char_id,
-            "favorPoint": 25570,
-            "potentialRank": 5,
-            "mainSkillLvl": 7,
-            "skin": skin_id,
-            "level": char_obj["phases"][-1]["maxLevel"],
-            "exp": 0,
-            "evolvePhase": len(char_obj["phases"]) - 1,
-            "defaultSkillIndex": len(char_obj["skills"]) - 1,
-            "gainTime": 1700000000,
-            "skills": [],
-            "voiceLan": voice_lan,
-            "currentEquip": None,
-            "equip": {},
-            "starMark": 0,
-        }
-
-        for i, skill_obj in char_obj["skills"]:
-            player_data_char_obj["skills"].append(
-                {
-                    "skillId": skill_obj["skillId"],
-                    "unlock": 1,
-                    "state": 0,
-                    "specializeLevel": len(skill_obj["levelUpCostCond"]),
-                    "completeUpgradeTime": -1,
-                },
-            )
-
-        if char_id in uniequip_table["charEquip"]:
-            for i, uniequip_id in uniequip_table["charEquip"][char_id]:
-                if uniequip_id.startswith("uniequip_001_"):
-                    uniequip_level = 1
-                else:
-                    uniequip_level = 3
-                player_data_char_obj["equip"][uniequip_id] = {
-                    "hide": 0,
-                    "locked": 0,
-                    "level": uniequip_level,
-                }
-
-            player_data_char_obj["currentEquip"] = uniequip_table["charEquip"][char_id][
-                -1
-            ]
-
-        # --- amiya ---
-        if char_id in char_patch_table["infos"]:
-            player_data_char_obj["currentTmpl"] = char_id
-            player_data_char_obj["tmpl"] = {}
-
-            player_data_char_obj["tmpl"][char_id] = {
-                "skinId": player_data_char_obj["skin"],
-                "defaultSkillIndex": player_data_char_obj["defaultSkillIndex"],
-                "skills": player_data_char_obj["skills"],
-                "currentEquip": player_data_char_obj["currentEquip"],
-                "equip": player_data_char_obj["equip"],
-            }
-
-            player_data_char_obj["skin"] = null
-            player_data_char_obj["defaultSkillIndex"] = -1
-            player_data_char_obj["skills"] = []
-            player_data_char_obj["currentEquip"] = null
-            player_data_char_obj["equip"] = {}
-
-            for i, tmpl_id in char_patch_table["infos"][char_id]["tmplIds"]:
-                if tmpl_id == char_id:
-                    continue
-
-                if tmpl_id in char_id_skin_id_dict:
-                    skin_id = char_id_skin_id_dict[tmpl_id]
-                else:
-                    skin_id = skin_table["buildinPatchMap"][char_id][tmpl_id]
-
-                player_data_char_tmpl_obj = {
-                    "skinId": skin_id,
-                    "defaultSkillIndex": len(
-                        char_patch_table["patchChars"][tmpl_id]["skills"]
-                    )
-                    - 1,
-                    "skills": [],
-                    "currentEquip": None,
-                    "equip": {},
-                }
-
-                for i, skill_obj in char_patch_table["patchChars"][tmpl_id]["skills"]:
-                    player_data_char_tmpl_obj["skills"].append(
-                        {
-                            "skillId": skill_obj["skillId"],
-                            "unlock": 1,
-                            "state": 0,
-                            "specializeLevel": len(skill_obj["levelUpCostCond"]),
-                            "completeUpgradeTime": -1,
-                        },
-                    )
-
-                if tmpl_id in uniequip_table["charEquip"]:
-                    for i, uniequip_id in uniequip_table["charEquip"][tmpl_id]:
-                        if uniequip_id.startswith("uniequip_001_"):
-                            uniequip_level = 1
-                        else:
-                            uniequip_level = 3
-                        player_data_char_tmpl_obj["equip"][uniequip_id] = {
-                            "hide": 0,
-                            "locked": 0,
-                            "level": uniequip_level,
-                        }
-
-                    player_data_char_tmpl_obj["currentEquip"] = uniequip_table[
-                        "charEquip"
-                    ][tmpl_id][-1]
-
-                player_data_char_obj["tmpl"][tmpl_id] = player_data_char_tmpl_obj
-
-        tmpl_json_obj["troop"]["chars"][str(char_num_id)] = player_data_char_obj
-
-    tmpl_json_obj["troop"]["curCharInstId"] = max_char_num_id + 1
-
-    char_id_lst = ConstJson(char_id_lst)
+    tmpl_json_obj, char_id_lst = build_progression_template(tmpl_json_obj)
 
     # ----------
 
@@ -273,17 +84,31 @@ def build_player_data_template():
 
     # ----------
 
+    from ..progression.config import get_progression_config
+
+    unlock_all_stages = bool(get_progression_config().get("unlock_all_stages", False))
     stage_table = const_json_loader[STAGE_TABLE]
     for stage_id, stage_obj in stage_table["stages"]:
-        tmpl_json_obj["dungeon"]["stages"][stage_id] = {
-            "stageId": stage_id,
-            "completeTimes": 1,
-            "startTimes": 1,
-            "practiceTimes": 0,
-            "state": 3,
-            "hasBattleReplay": 0,
-            "noCostCnt": 0,
-        }
+        if unlock_all_stages or stage_id.startswith("guide_"):
+            tmpl_json_obj["dungeon"]["stages"][stage_id] = {
+                "stageId": stage_id,
+                "completeTimes": 1,
+                "startTimes": 1,
+                "practiceTimes": 0,
+                "state": 3,
+                "hasBattleReplay": 0,
+                "noCostCnt": 0,
+            }
+        elif len(stage_obj["unlockCondition"]) == 0:
+            tmpl_json_obj["dungeon"]["stages"][stage_id] = {
+                "stageId": stage_id,
+                "completeTimes": 0,
+                "startTimes": 0,
+                "practiceTimes": 0,
+                "state": 0,
+                "hasBattleReplay": 0,
+                "noCostCnt": 0,
+            }
 
         if stage_id.startswith("camp_"):
             tmpl_json_obj["campaignsV2"]["open"]["permanent"].append(stage_id)
@@ -490,6 +315,8 @@ def build_player_data_template():
         if character_table[char_id]["isNotObtainable"]:
             continue
         char_num_id = get_char_num_id(char_id)
+        if str(char_num_id) not in tmpl_json_obj["troop"]["chars"]:
+            continue
         tmpl_json_obj["building"]["chars"][str(char_num_id)] = {
             "charId": char_id,
             "lastApAddTime": 1700000000,
@@ -607,11 +434,14 @@ def build_player_data_template():
     default_squad = []
 
     for i, squad_char_obj in squad_json["default"]:
+        c_num_id = get_char_num_id(squad_char_obj["char_id"])
+        if str(c_num_id) not in tmpl_json_obj["troop"]["chars"]:
+            continue
         default_squad.append(
             {
-                "charInstId": get_char_num_id(squad_char_obj["char_id"]),
-                "skillIndex": squad_char_obj["skill_index"],
-                "currentEquip": squad_char_obj["current_equip"],
+                "charInstId": c_num_id,
+                "skillIndex": 0,
+                "currentEquip": null,
             }
         )
 
@@ -619,12 +449,17 @@ def build_player_data_template():
         default_squad.append(null)
 
     for i in range(4):
+        if i == 0 and tmpl_json_obj["troop"]["squads"]["0"]["slots"][0] is not None:
+            continue
         tmpl_json_obj["troop"]["squads"][str(i)]["slots"] = default_squad
 
     # ----------
 
+    import random
+
+    recruit_tag_pool = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28]
     for slot_obj in tmpl_json_obj["recruit"]["normal"]["slots"].values():
-        slot_obj["tags"] = [11, 2, 10, 19, 14]
+        slot_obj["tags"] = random.sample(recruit_tag_pool, 5)
 
     # ----------
 
@@ -634,6 +469,8 @@ def build_player_data_template():
         for char_master_id, char_master_obj in char_meta_table["charMasterDataMap"]:
             char_id = char_master_obj["charId"]
             char_num_id = get_char_num_id(char_id)
+            if str(char_num_id) not in tmpl_json_obj["troop"]["chars"]:
+                continue
 
             char_obj = tmpl_json_obj["troop"]["chars"][str(char_num_id)]
 
@@ -806,8 +643,11 @@ EmptyConstJson = ConstJson({})
 
 def recursive_delete(base_dict: dict, deleted_dict: dict):
     for key, value in deleted_dict.items():
+        if key not in base_dict:
+            continue
         if isinstance(value, dict):
-            recursive_delete(base_dict[key], value)
+            if isinstance(base_dict[key], dict):
+                recursive_delete(base_dict[key], value)
         else:
             del base_dict[key]
 

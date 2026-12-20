@@ -48,6 +48,14 @@ async def account_syncData(request: Request):
     mail_json_obj, pending_mail_set = get_player_mailbox(player_data)
     player_data["pushFlags"]["hasGifts"] = int(bool(pending_mail_set))
 
+    from ..progression.activity_checkin import sync_activity_checkin_state
+    from ..progression.daily import sync_daily_checkin_state
+    from ..progression.mission import sync_mission_state
+
+    sync_daily_checkin_state(player_data)
+    sync_activity_checkin_state(player_data)
+    sync_mission_state(player_data)
+
     delta_response = player_data.build_delta_response()
     await player_data.save()
 
